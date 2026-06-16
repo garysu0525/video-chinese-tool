@@ -72,6 +72,15 @@ def index():
     return render_template("index.html", history=history)
 
 
+@app.route("/health")
+def health():
+    return jsonify({
+        "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "groq": bool(os.environ.get("GROQ_API_KEY")),
+        "output_dir": str(OUTPUT_BASE),
+    })
+
+
 @app.route("/submit", methods=["POST"])
 def submit():
     url = request.form.get("url", "").strip()
