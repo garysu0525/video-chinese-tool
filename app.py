@@ -39,6 +39,10 @@ from flask import Flask, Response, render_template, request, jsonify, send_from_
 
 app = Flask(__name__)
 OUTPUT_BASE = Path(os.environ.get("OUTPUT_DIR", Path(__file__).parent / "output"))
+
+# 啟動時確認 API keys 狀態
+print(f"[STARTUP] ANTHROPIC_API_KEY={'SET' if os.environ.get('ANTHROPIC_API_KEY') else 'MISSING'}", flush=True)
+print(f"[STARTUP] GROQ_API_KEY={'SET' if os.environ.get('GROQ_API_KEY') else 'MISSING'}", flush=True)
 OUTPUT_BASE.mkdir(exist_ok=True)
 
 # job_id → {"status", "done", "error", "url", ...}
