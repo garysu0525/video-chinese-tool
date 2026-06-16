@@ -1,0 +1,6 @@
+flask>=3.0.0
+yt-dlp
+groq
+anthropic
+python-dotenv
+python-pptx

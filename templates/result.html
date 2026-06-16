@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title or '分析結果' }}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f0f13; color: #e0e0e0; min-height: 100vh; }
+    .topbar {
+      background: #1a1a24; border-bottom: 1px solid #2a2a3a;
+      padding: 0.85rem 1.5rem; display: flex; align-items: center; gap: 1rem;
+    }
+    .topbar a { color: #7c3aed; text-decoration: none; font-size: 0.82rem; flex-shrink: 0; }
+    .topbar a:hover { text-decoration: underline; }
+    .topbar h1 { font-size: 0.92rem; font-weight: 500; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #bbb; }
+    .layout { display: grid; grid-template-columns: 1fr 360px; height: calc(100vh - 49px); }
+    .left { overflow-y: auto; padding: 1.5rem 2rem; }
+    .right { border-left: 1px solid #2a2a3a; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Player area */
+    .player-wrap { background: #000; border-radius: 10px; overflow: hidden; margin-bottom: 1.2rem; }
+    .player-wrap iframe, .player-wrap video { width: 100%; display: block; aspect-ratio: 16/9; }
+
+    /* 字幕疊加層 */
+    #sub-overlay {
+      position: absolute; bottom: 48px; left: 0; right: 0;
+      text-align: center; pointer-events: none; z-index: 10;
+      padding: 0 5%;
+    }
+    #sub-text {
+      display: inline-block;
+      background: rgba(0,0,0,0.75);
+      color: #fff;
+      font-size: clamp(0.85rem, 2vw, 1.15rem);
+      font-weight: 500;
+      padding: 0.3em 0.7em;
+      border-radius: 4px;
+      line-height: 1.5;
+      max-width: 90%;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+      letter-spacing: 0.02em;
+    }
+    #sub-text:empty { display: none; }
+    .no-player { background: #1a1a24; border: 1px dashed #2a2a3a; border-radius: 10px; padding: 1.5rem; text-align: center; color: #444; font-size: 0.88rem; margin-bottom: 1.2rem; }
+    .no-player a { color: #7c3aed; }
+
+    /* Summary */
+    .sec-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; color: #555; text-transform: uppercase; margin-bottom: 0.7rem; }
+    .summary-box { background: #1a1a24; border: 1px solid #2a2a3a; border-radius: 10px; padding: 1.2rem 1.4rem; }
+    .summary-box h2 { font-size: 0.9rem; font-weight: 600; color: #93c5fd; margin: 1rem 0 0.35rem; padding-bottom: 0.25rem; border-bottom: 1px solid #2a2a3a; }
+    .summary-box h2:first-child { margin-top: 0; }
+    .summary-box p { color: #c0c0d0; line-height: 1.7; font-size: 0.87rem; }
+    .summary-box li { color: #c0c0d0; line-height: 1.7; font-size: 0.87rem; margin-left: 1.1rem; margin-bottom: 0.15rem; }
+    .summary-box hr { border: none; border-top: 1px solid #2a2a3a; margin: 0.8rem 0; }
+    .summary-box strong { color: #e0e0e0; }
+
+    /* Downloads */
+    .dl-row { margin-top: 1rem; display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+    .dl-btn { background: #2a2a3a; border: 1px solid #3a3a4a; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.76rem; color: #aaa; text-decoration: none; cursor: pointer; transition: all 0.15s; }
+    .dl-btn:hover { background: #3a3a4a; color: #e0e0e0; }
+    .dl-btn.accent { background: #2d1f4a; border-color: #5a3a8a; color: #c084fc; }
+    .dl-btn.accent:hover { background: #3d2a5a; }
+    #dl-video-btn.loading { opacity: 0.5; cursor: not-allowed; }
+
+    /* Transcript */
+    .tr-header { padding: 0.75rem 1rem; border-bottom: 1px solid #2a2a3a; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; color: #555; text-transform: uppercase; background: #1a1a24; flex-shrink: 0; }
+    .tr-search { padding: 0.6rem 0.8rem; border-bottom: 1px solid #2a2a3a; background: #1a1a24; flex-shrink: 0; }
+    .tr-search input { width: 100%; background: #0f0f13; border: 1px solid #2a2a3a; border-radius: 6px; color: #e0e0e0; padding: 0.35rem 0.65rem; font-size: 0.8rem; outline: none; }
+    .tr-search input:focus { border-color: #7c3aed; }
+    .segments { overflow-y: auto; flex: 1; padding: 0.3rem 0; }
+    .seg { padding: 0.5rem 1rem; cursor: pointer; border-left: 3px solid transparent; transition: all 0.12s; }
+    .seg:hover { background: #1e1e2e; border-left-color: #3a3a5a; }
+    .seg.active { background: #1e1e2e; border-left-color: #7c3aed; }
+    .seg.hidden { display: none; }
+    .seg-time { font-size: 0.7rem; color: #444; font-family: monospace; margin-bottom: 0.1rem; }
+    .seg-text { font-size: 0.83rem; color: #c0c0d0; line-height: 1.5; }
+
+    @media (max-width: 768px) {
+      .layout { grid-template-columns: 1fr; height: auto; }
+      .right { border-left: none; border-top: 1px solid #2a2a3a; height: 50vh; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="/">← 返回</a>
+  <h1>{{ title or url }}</h1>
+</div>
+
+<div class="layout">
+  <!-- 左側 -->
+  <div class="left">
+
+    <!-- 播放器 -->
+    {% if yt_id %}
+    <div class="player-wrap" style="position:relative;">
+      <!-- YT API 自己建 iframe，避免接管現有 iframe 導致重新載入 -->
+      <div id="yt-player" style="width:100%;aspect-ratio:16/9;"></div>
+      <div id="sub-overlay">
+        <span id="sub-text"></span>
+      </div>
+    </div>
+    {% elif video_file %}
+    <div class="player-wrap">
+      <video id="local-player" controls crossorigin="anonymous">
+        <source src="/output/{{ job_id }}/{{ video_file }}">
+        {% if zh_vtt %}
+        <track kind="subtitles" label="繁體中文" srclang="zh" default
+               src="data:text/vtt;charset=utf-8,{{ zh_vtt | urlencode }}">
+        {% endif %}
+      </video>
+    </div>
+    {% else %}
+    <div class="no-player">
+      {% if platform in ['twitter','facebook','instagram','tiktok'] %}
+      此平台不支援內嵌播放 — <a href="{{ url }}" target="_blank">開啟原始連結</a>
+      {% else %}
+      影片尚未下載 — 點下方「下載影片」按鈕取得含字幕 MKV
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- 摘要 -->
+    <p class="sec-label">影片摘要</p>
+    <div class="summary-box">
+      {% if summary_html %}
+        {{ summary_html | safe }}
+      {% else %}
+        <p style="color:#444">未生成摘要（已跳過或快取不存在）</p>
+      {% endif %}
+    </div>
+
+    <!-- 下載 -->
+    <div class="dl-row">
+      <span style="font-size:0.75rem;color:#444">下載：</span>
+      {% if has_mkv %}
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_subtitled.mkv">🎬 MKV（含字幕）</a>
+      {% else %}
+      <button class="dl-btn accent" id="dl-video-btn" onclick="downloadVideo()">⬇ 下載影片（含字幕）</button>
+      {% endif %}
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_zh.srt">💬 中文 SRT</a>
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_en.srt">💬 英文 SRT</a>
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_summary.md">📄 摘要</a>
+      {% if job_id | report_exists %}
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_report.md">📋 完整報告 MD</a>
+      <a class="dl-btn" target="_blank" href="/output/{{ job_id }}/source_video_slides.pptx">🖥 簡報 PPTX</a>
+      {% else %}
+      <button class="dl-btn accent" id="gen-report-btn" onclick="generateReport()">✨ 生成報告 + PPTX</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- 右側：逐字稿 -->
+  <div class="right">
+    <div class="tr-header">逐字稿（點擊跳轉影片）</div>
+    <div class="tr-search">
+      <input type="text" placeholder="搜尋字幕..." oninput="filterSegs(this.value)">
+    </div>
+    <div class="segments" id="segments">
+      {% for seg in segments %}
+      <div class="seg" data-start="{{ seg.start }}" onclick="seekTo('{{ seg.start }}')">
+        <div class="seg-time">{{ seg.start }}</div>
+        <div class="seg-text">{{ seg.text }}</div>
+      </div>
+      {% endfor %}
+      {% if not segments %}
+      <div style="padding:1.2rem;color:#444;font-size:0.83rem">字幕尚未生成</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── YouTube IFrame API ──────────────────────────────────────────────
+  {% if yt_id %}
+  // 字幕資料（時間轉秒）
+  function _ts(t) { var p=t.split(':'); return +p[0]*3600 + +p[1]*60 + +p[2]; }
+  var subSegs = [
+    {% for seg in segments %}
+    { start: _ts({{ seg.start | tojson }}), text: {{ seg.text | tojson }} },
+    {% endfor %}
+  ];
+
+  var ytPlayer = null;
+  window.onYouTubeIframeAPIReady = function() {
+    ytPlayer = new YT.Player('yt-player', {
+      videoId: '{{ yt_id }}',
+      playerVars: { origin: 'http://localhost:5000', rel: 0 },
+      events: {
+        onReady: function() {
+          setInterval(syncSub, 250);
+        }
+      }
+    });
+  };
+
+  function syncSub() {
+    if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+    var cur = ytPlayer.getCurrentTime();
+    // 同步疊加字幕
+    var text = '';
+    for (var i = 0; i < subSegs.length; i++) {
+      var next = subSegs[i+1];
+      var end = next ? next.start : subSegs[i].start + 5;
+      if (cur >= subSegs[i].start && cur < end) {
+        text = subSegs[i].text;
+        break;
+      }
+    }
+    document.getElementById('sub-text').textContent = text;
+    // 同步右側逐字稿 highlight
+    highlightSeg(cur);
+  }
+
+  function seekTo(timeStr) {
+    if (ytPlayer && ytPlayer.seekTo) {
+      ytPlayer.seekTo(timeToSec(timeStr), true);
+      ytPlayer.playVideo();
+    }
+  }
+  var tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+  {% else %}
+  // ── Local video ─────────────────────────────────────────────────────
+  var localVideo = document.getElementById('local-player');
+  if (localVideo) {
+    localVideo.addEventListener('timeupdate', () => highlightSeg(localVideo.currentTime));
+  }
+  function seekTo(timeStr) {
+    if (localVideo) { localVideo.currentTime = timeToSec(timeStr); localVideo.play(); }
+  }
+  {% endif %}
+
+  function timeToSec(t) {
+    const p = t.split(':');
+    return parseInt(p[0]) * 3600 + parseInt(p[1]) * 60 + parseFloat(p[2]);
+  }
+
+  function highlightSeg(cur) {
+    const segs = document.querySelectorAll('.seg');
+    segs.forEach((seg, idx) => {
+      const start = timeToSec(seg.dataset.start);
+      const next  = segs[idx + 1];
+      const end   = next ? timeToSec(next.dataset.start) : start + 10;
+      if (cur >= start && cur < end) {
+        if (!seg.classList.contains('active')) {
+          document.querySelectorAll('.seg.active').forEach(s => s.classList.remove('active'));
+          seg.classList.add('active');
+          seg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    });
+  }
+
+  function filterSegs(q) {
+    q = q.toLowerCase();
+    document.querySelectorAll('.seg').forEach(seg => {
+      const text = seg.querySelector('.seg-text').textContent.toLowerCase();
+      seg.classList.toggle('hidden', q !== '' && !text.includes(q));
+    });
+  }
+
+  function generateReport() {
+    const btn = document.getElementById('gen-report-btn');
+    if (!btn) return;
+    btn.textContent = '⏳ 生成中（約 30 秒）...';
+    btn.disabled = true;
+    fetch('/generate_report/{{ job_id }}', { method: 'POST' })
+      .then(r => r.json())
+      .then(d => {
+        btn.textContent = d.error || '完成後請重新整理頁面';
+        if (!d.error) setTimeout(() => location.reload(), 35000);
+      });
+  }
+
+  function downloadVideo() {
+    const btn = document.getElementById('dl-video-btn');
+    if (btn.classList.contains('loading')) return;
+    btn.classList.add('loading');
+    btn.textContent = '⏳ 背景下載中...';
+    fetch('/download_video/{{ job_id }}', { method: 'POST' })
+      .then(r => r.json())
+      .then(d => {
+        btn.textContent = d.message || '背景下載中，請稍後重新整理';
+      });
+  }
+</script>
+</body>
+</html>
