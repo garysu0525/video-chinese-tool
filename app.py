@@ -78,6 +78,7 @@ def health():
         "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "groq": bool(os.environ.get("GROQ_API_KEY")),
         "output_dir": str(OUTPUT_BASE),
+        "all_keys": [k for k in os.environ.keys()],
     })
 
 
